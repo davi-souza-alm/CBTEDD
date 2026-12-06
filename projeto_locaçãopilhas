@@ -1,0 +1,795 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+
+namespace Projeto12_Locacao
+{
+    public class Equipamento
+    {
+        private int idPatrimonio;
+        private int idTipo;
+        private bool avariado;
+
+        public int IdPatrimonio
+        {
+            get { return idPatrimonio; }
+            set { idPatrimonio = value; }
+        }
+
+        public int IdTipo
+        {
+            get { return idTipo; }
+            set { idTipo = value; }
+        }
+
+        public bool Avariado
+        {
+            get { return avariado; }
+            set { avariado = value; }
+        }
+
+        public Equipamento(int idPatrimonio, int idTipo, bool avariado = false)
+        {
+            this.idPatrimonio = idPatrimonio;
+            this.idTipo = idTipo;
+            this.avariado = avariado;
+        }
+
+        public override bool Equals(object obj)
+        {
+            if (obj is Equipamento outro)
+            {
+                return this.idPatrimonio == outro.idPatrimonio;
+            }
+            return false;
+        }
+
+        public override int GetHashCode()
+        {
+            return this.idPatrimonio.GetHashCode();
+        }
+
+        public override string ToString()
+        {
+            string status = avariado ? "AVARIADO (Indisponível)" : "Operacional (Disponível)";
+            return $"Patrimônio #{idPatrimonio} | Tipo ID: {idTipo} | Status: {status}";
+        }
+    }
+}
+
+
+namespace Projeto12_Locacao
+{
+    public class TipoEquipamento
+    {
+        private int id;
+        private string descricao;
+        private decimal valorDiaria;
+        // Fila (Queue) para garantir alternância/rotatividade: ao retornar da locação,
+        // o equipamento entra no fim da fila (Enqueue), garantindo uso equânime.
+        private Queue<Equipamento> estoqueFila;
+
+        public int Id
+        {
+            get { return id; }
+            set { id = value; }
+        }
+
+        public string Descricao
+        {
+            get { return descricao; }
+            set { descricao = value; }
+        }
+
+        public decimal ValorDiaria
+        {
+            get { return valorDiaria; }
+            set { valorDiaria = value; }
+        }
+
+        public Queue<Equipamento> EstoqueFila
+        {
+            get { return estoqueFila; }
+        }
+
+        public TipoEquipamento()
+        {
+            this.id = 0;
+            this.descricao = string.Empty;
+            this.valorDiaria = 0m;
+            this.estoqueFila = new Queue<Equipamento>();
+        }
+
+        public TipoEquipamento(int id) : this()
+        {
+            this.id = id;
+        }
+
+        public TipoEquipamento(int id, string descricao, decimal valorDiaria) : this(id)
+        {
+            this.descricao = descricao;
+            this.valorDiaria = valorDiaria;
+        }
+
+        public bool cadastrarItem(Equipamento item)
+        {
+            if (item == null || this.estoqueFila.Contains(item))
+            {
+                return false;
+            }
+            this.estoqueFila.Enqueue(item);
+            return true;
+        }
+
+        public int contarItensOperacionaisDisponiveis()
+        {
+            int count = 0;
+            foreach (Equipamento e in this.estoqueFila)
+            {
+                if (!e.Avariado)
+                {
+                    count++;
+                }
+            }
+            return count;
+        }
+
+        // Retira o próximo equipamento não-avariado da fila, mantendo os avariados no estoque
+        public Equipamento retirarProximoDisponivel()
+        {
+            int totalNaFila = this.estoqueFila.Count;
+            for (int i = 0; i < totalNaFila; i++)
+            {
+                Equipamento candidato = this.estoqueFila.Dequeue();
+                if (!candidato.Avariado)
+                {
+                    return candidato;
+                }
+                // Se estiver avariado, não pode ser locado; permanece no estoque no final da fila
+                this.estoqueFila.Enqueue(candidato);
+            }
+            return null;
+        }
+
+        // Ao retornar à empresa, o item é colocado em último na lista de disponibilidade (fim da fila)
+        public void devolverItemAoEstoque(Equipamento item)
+        {
+            if (item != null)
+            {
+                this.estoqueFila.Enqueue(item);
+            }
+        }
+
+        public override bool Equals(object obj)
+        {
+            if (obj is TipoEquipamento outro)
+            {
+                return this.id == outro.id;
+            }
+            return false;
+        }
+
+        public override int GetHashCode()
+        {
+            return this.id.GetHashCode();
+        }
+
+        public override string ToString()
+        {
+            return $"Tipo [{id}] {descricao} | Diária: R$ {valorDiaria:F2} | No estoque: {estoqueFila.Count} ({contarItensOperacionaisDisponiveis()} aptos para locação)";
+        }
+    }
+}
+
+
+namespace Projeto12_Locacao
+{
+    public class ItemContrato
+    {
+        private TipoEquipamento tipo;
+        private int quantidade;
+
+        public TipoEquipamento Tipo
+        {
+            get { return tipo; }
+            set { tipo = value; }
+        }
+
+        public int Quantidade
+        {
+            get { return quantidade; }
+            set { quantidade = value; }
+        }
+
+        public ItemContrato(TipoEquipamento tipo, int quantidade)
+        {
+            this.tipo = tipo;
+            this.quantidade = quantidade;
+        }
+
+        public override string ToString()
+        {
+            return $"Tipo [{tipo.Id}] {tipo.Descricao} | Qtd solicitada: {quantidade} | Diária unitária: R$ {tipo.ValorDiaria:F2}";
+        }
+    }
+}
+
+
+namespace Projeto12_Locacao
+{
+    public class ContratoLocacao
+    {
+        private int numeroSequencial;
+        private string cliente;
+        private DateTime dataSaida;
+        private DateTime dataRetorno;
+        private List<ItemContrato> itensContratados;
+        // Pilha (Stack) para armazenar os itens disponibilizados na liberação do contrato,
+        // garantindo na devolução a indicação de eventual avaria na mesma sequência em que saíram (LIFO).
+        private Stack<Equipamento> itensLiberadosPilha;
+        private bool liberado;
+
+        public int NumeroSequencial
+        {
+            get { return numeroSequencial; }
+        }
+
+        public string Cliente
+        {
+            get { return cliente; }
+            set { cliente = value; }
+        }
+
+        public DateTime DataSaida
+        {
+            get { return dataSaida; }
+            set { dataSaida = value; }
+        }
+
+        public DateTime DataRetorno
+        {
+            get { return dataRetorno; }
+            set { dataRetorno = value; }
+        }
+
+        public List<ItemContrato> ItensContratados
+        {
+            get { return itensContratados; }
+        }
+
+        public Stack<Equipamento> ItensLiberadosPilha
+        {
+            get { return itensLiberadosPilha; }
+        }
+
+        public bool Liberado
+        {
+            get { return liberado; }
+            set { liberado = value; }
+        }
+
+        public ContratoLocacao(int numeroSequencial, string cliente, DateTime dataSaida, DateTime dataRetorno)
+        {
+            this.numeroSequencial = numeroSequencial;
+            this.cliente = cliente;
+            this.dataSaida = dataSaida;
+            this.dataRetorno = dataRetorno;
+            this.itensContratados = new List<ItemContrato>();
+            this.itensLiberadosPilha = new Stack<Equipamento>();
+            this.liberado = false;
+        }
+
+        public void adicionarItemContrato(TipoEquipamento tipo, int quantidade)
+        {
+            if (tipo == null || quantidade <= 0) return;
+
+            foreach (ItemContrato ic in this.itensContratados)
+            {
+                if (ic.Tipo.Equals(tipo))
+                {
+                    ic.Quantidade += quantidade;
+                    return;
+                }
+            }
+            this.itensContratados.Add(new ItemContrato(tipo, quantidade));
+        }
+
+        public int calcularDiasLocacao()
+        {
+            int dias = (this.dataRetorno.Date - this.dataSaida.Date).Days;
+            return dias <= 0 ? 1 : dias;
+        }
+
+        public decimal calcularValorTotal()
+        {
+            int dias = calcularDiasLocacao();
+            decimal somaDiarias = 0m;
+            foreach (ItemContrato ic in this.itensContratados)
+            {
+                somaDiarias += ic.Tipo.ValorDiaria * ic.Quantidade;
+            }
+            return somaDiarias * dias;
+        }
+
+        public override string ToString()
+        {
+            string status = liberado ? "LIBERADO (Em posse do cliente)" : "REGISTRADO (Aguardando liberação)";
+            return $"Contrato #{numeroSequencial} | Cliente: {cliente} | Saída: {dataSaida:dd/MM/yyyy} | Retorno: {dataRetorno:dd/MM/yyyy} ({calcularDiasLocacao()} diária(s)) | Status: {status} | Valor Total: R$ {calcularValorTotal():F2}";
+        }
+    }
+}
+
+
+namespace Projeto12_Locacao
+{
+    public class ControleLocadora
+    {
+        private List<TipoEquipamento> tiposEquipamento;
+        private List<ContratoLocacao> contratos;
+        private int proximoNumeroContrato;
+
+        public List<TipoEquipamento> TiposEquipamento { get { return tiposEquipamento; } }
+        public List<ContratoLocacao> Contratos { get { return contratos; } }
+
+        public ControleLocadora()
+        {
+            this.tiposEquipamento = new List<TipoEquipamento>();
+            this.contratos = new List<ContratoLocacao>();
+            this.proximoNumeroContrato = 1;
+        }
+
+        public TipoEquipamento pesquisarTipo(int id)
+        {
+            int idx = this.tiposEquipamento.IndexOf(new TipoEquipamento(id));
+            return idx >= 0 ? this.tiposEquipamento[idx] : null;
+        }
+
+        public bool patrimonioExiste(int idPatrimonio)
+        {
+            foreach (TipoEquipamento t in this.tiposEquipamento)
+            {
+                foreach (Equipamento e in t.EstoqueFila)
+                {
+                    if (e.IdPatrimonio == idPatrimonio) return true;
+                }
+            }
+            foreach (ContratoLocacao c in this.contratos)
+            {
+                foreach (Equipamento e in c.ItensLiberadosPilha)
+                {
+                    if (e.IdPatrimonio == idPatrimonio) return true;
+                }
+            }
+            return false;
+        }
+
+        public bool cadastrarTipoEquipamento(TipoEquipamento tipo)
+        {
+            if (tipo == null || this.tiposEquipamento.Contains(tipo))
+            {
+                return false;
+            }
+            this.tiposEquipamento.Add(tipo);
+            return true;
+        }
+
+        public ContratoLocacao criarContrato(string cliente, DateTime dtSaida, DateTime dtRetorno)
+        {
+            ContratoLocacao novo = new ContratoLocacao(this.proximoNumeroContrato++, cliente, dtSaida, dtRetorno);
+            this.contratos.Add(novo);
+            return novo;
+        }
+
+        public ContratoLocacao pesquisarContrato(int numeroSequencial)
+        {
+            foreach (ContratoLocacao c in this.contratos)
+            {
+                if (c.NumeroSequencial == numeroSequencial)
+                {
+                    return c;
+                }
+            }
+            return null;
+        }
+
+        // Liberação dos itens de um contrato: retira da fila do estoque e empilha na Stack do contrato
+        public bool liberarContrato(int numeroSequencial, out string mensagem)
+        {
+            ContratoLocacao contrato = pesquisarContrato(numeroSequencial);
+            if (contrato == null)
+            {
+                mensagem = "Contrato não encontrado.";
+                return false;
+            }
+            if (contrato.Liberado)
+            {
+                mensagem = "Este contrato já foi liberado anteriormente.";
+                return false;
+            }
+
+            // Verifica se há estoque operacional suficiente para todos os tipos solicitados no contrato
+            foreach (ItemContrato ic in contrato.ItensContratados)
+            {
+                int disponiveis = ic.Tipo.contarItensOperacionaisDisponiveis();
+                if (disponiveis < ic.Quantidade)
+                {
+                    mensagem = $"Estoque insuficiente para o tipo '{ic.Tipo.Descricao}': solicitados {ic.Quantidade}, disponíveis sem avaria: {disponiveis}.";
+                    return false;
+                }
+            }
+
+            // Retira os equipamentos da Fila de disponibilidade e empilha na Pilha do contrato
+            foreach (ItemContrato ic in contrato.ItensContratados)
+            {
+                for (int i = 0; i < ic.Quantidade; i++)
+                {
+                    Equipamento itemRetirado = ic.Tipo.retirarProximoDisponivel();
+                    contrato.ItensLiberadosPilha.Push(itemRetirado);
+                }
+            }
+
+            contrato.Liberado = true;
+            mensagem = $"Contrato #{contrato.NumeroSequencial} liberado com sucesso! {contrato.ItensLiberadosPilha.Count} equipamento(s) empilhado(s).";
+            return true;
+        }
+
+        public bool removerContratoConcluido(ContratoLocacao contrato)
+        {
+            return this.contratos.Remove(contrato);
+        }
+    }
+}
+
+
+namespace Projeto12_Locacao
+{
+    class Program
+    {
+        static ControleLocadora locadora = new ControleLocadora();
+
+        static void Main(string[] args)
+        {
+            int opcao = -1;
+            do
+            {
+                Console.WriteLine("\n==========================================================================");
+                Console.WriteLine("                      12 — PROJETO LOCAÇÃO (FINAL)                        ");
+                Console.WriteLine("==========================================================================");
+                Console.WriteLine("0. Sair");
+                Console.WriteLine("1. Cadastrar tipo de equipamento");
+                Console.WriteLine("2. Consultar tipo de equipamento (com os respectivos itens cadastrados)");
+                Console.WriteLine("3. Cadastrar equipamento (item em um determinado tipo)");
+                Console.WriteLine("4. Registrar Contrato de Locação");
+                Console.WriteLine("5. Consultar Contratos de Locação (com os respectivos itens contratados)");
+                Console.WriteLine("6. Liberar Contrato de Locação");
+                Console.WriteLine("7. Consultar Contratos de Locação liberados (com os respectivos itens)");
+                Console.WriteLine("8. Devolver equipamentos de Contrato de Locação liberado");
+                Console.WriteLine("--------------------------------------------------------------------------");
+                Console.Write("Escolha uma opção: ");
+
+                if (!int.TryParse(Console.ReadLine(), out opcao))
+                {
+                    Console.WriteLine("Opção inválida! Digite um número de 0 a 8.");
+                    opcao = -1;
+                    continue;
+                }
+
+                Console.WriteLine();
+                switch (opcao)
+                {
+                    case 0:
+                        Console.WriteLine("Encerrando o sistema de locação de equipamentos...");
+                        break;
+                    case 1:
+                        CadastrarTipoEquipamento();
+                        break;
+                    case 2:
+                        ConsultarTipoEquipamento();
+                        break;
+                    case 3:
+                        CadastrarEquipamento();
+                        break;
+                    case 4:
+                        RegistrarContratoLocacao();
+                        break;
+                    case 5:
+                        ConsultarContratosLocacao();
+                        break;
+                    case 6:
+                        LiberarContratoLocacao();
+                        break;
+                    case 7:
+                        ConsultarContratosLiberados();
+                        break;
+                    case 8:
+                        DevolverEquipamentosContrato();
+                        break;
+                    default:
+                        Console.WriteLine("Opção inválida! Escolha entre 0 e 8.");
+                        break;
+                }
+            } while (opcao != 0);
+        }
+
+        static int LerInteiro(string mensagem)
+        {
+            while (true)
+            {
+                Console.Write(mensagem);
+                if (int.TryParse(Console.ReadLine(), out int valor))
+                {
+                    return valor;
+                }
+                Console.WriteLine("Valor inválido. Digite um número inteiro.");
+            }
+        }
+
+        static decimal LerDecimal(string mensagem)
+        {
+            while (true)
+            {
+                Console.Write(mensagem);
+                string entrada = (Console.ReadLine() ?? "0").Replace(",", ".");
+                if (decimal.TryParse(entrada, NumberStyles.Any, CultureInfo.InvariantCulture, out decimal valor) && valor >= 0)
+                {
+                    return valor;
+                }
+                Console.WriteLine("Valor inválido. Digite um valor monetário válido (ex: 45,00).");
+            }
+        }
+
+        static DateTime LerData(string mensagem)
+        {
+            while (true)
+            {
+                Console.Write(mensagem);
+                string entrada = Console.ReadLine() ?? string.Empty;
+                if (DateTime.TryParseExact(entrada, new[] { "dd/MM/yyyy", "yyyy-MM-dd", "d/M/yyyy" },
+                    CultureInfo.InvariantCulture, DateTimeStyles.None, out DateTime data))
+                {
+                    return data;
+                }
+                Console.WriteLine("Data inválida! Informe no formato dd/MM/aaaa (ex: 10/12/2026).");
+            }
+        }
+
+        static void CadastrarTipoEquipamento()
+        {
+            int id = LerInteiro("Informe o ID do tipo de equipamento: ");
+            if (locadora.pesquisarTipo(id) != null)
+            {
+                Console.WriteLine("Erro: Já existe um tipo de equipamento com este ID.");
+                return;
+            }
+
+            Console.Write("Informe a descrição/nome do tipo (ex: Computador, Impressora, Datashow): ");
+            string descricao = Console.ReadLine() ?? string.Empty;
+            decimal valorDiaria = LerDecimal("Informe o valor da locação diária (R$): ");
+
+            locadora.cadastrarTipoEquipamento(new TipoEquipamento(id, descricao, valorDiaria));
+            Console.WriteLine("Tipo de equipamento cadastrado com sucesso!");
+        }
+
+        static void ConsultarTipoEquipamento()
+        {
+            if (locadora.TiposEquipamento.Count == 0)
+            {
+                Console.WriteLine("Nenhum tipo de equipamento cadastrado.");
+                return;
+            }
+
+            Console.Write("Digite o ID do tipo (ou pressione ENTER para listar todos): ");
+            string entrada = Console.ReadLine();
+
+            if (!string.IsNullOrWhiteSpace(entrada) && int.TryParse(entrada, out int idBusca))
+            {
+                TipoEquipamento t = locadora.pesquisarTipo(idBusca);
+                if (t == null)
+                {
+                    Console.WriteLine("Tipo de equipamento não encontrado.");
+                    return;
+                }
+                ExibirDetalhesTipo(t);
+            }
+            else
+            {
+                foreach (TipoEquipamento t in locadora.TiposEquipamento)
+                {
+                    ExibirDetalhesTipo(t);
+                }
+            }
+        }
+
+        static void ExibirDetalhesTipo(TipoEquipamento t)
+        {
+            Console.WriteLine($"\n{t}");
+            if (t.EstoqueFila.Count == 0)
+            {
+                Console.WriteLine("  - Nenhum item físico atualmente na fila de estoque.");
+            }
+            else
+            {
+                Console.WriteLine("  Itens na fila de disponibilidade (ordem de saída):");
+                int ordem = 1;
+                foreach (Equipamento eq in t.EstoqueFila)
+                {
+                    Console.WriteLine($"    {ordem}º -> {eq}");
+                    ordem++;
+                }
+            }
+        }
+
+        static void CadastrarEquipamento()
+        {
+            int idTipo = LerInteiro("Informe o ID do tipo de equipamento ao qual o item pertence: ");
+            TipoEquipamento tipo = locadora.pesquisarTipo(idTipo);
+            if (tipo == null)
+            {
+                Console.WriteLine("Tipo de equipamento não encontrado.");
+                return;
+            }
+
+            int idPatrimonio = LerInteiro("Informe o número de identificação de patrimônio do item: ");
+            if (locadora.patrimonioExiste(idPatrimonio))
+            {
+                Console.WriteLine("Erro: Já existe um equipamento cadastrado com este número de patrimônio.");
+                return;
+            }
+
+            Console.Write("O equipamento está avariado? (S/N): ");
+            string resp = (Console.ReadLine() ?? "N").Trim().ToUpper();
+            bool avariado = resp == "S" || resp == "SIM";
+
+            tipo.cadastrarItem(new Equipamento(idPatrimonio, idTipo, avariado));
+            Console.WriteLine($"Equipamento (Patrimônio #{idPatrimonio}) cadastrado no tipo '{tipo.Descricao}' com sucesso!");
+        }
+
+        static void RegistrarContratoLocacao()
+        {
+            if (locadora.TiposEquipamento.Count == 0)
+            {
+                Console.WriteLine("Cadastre pelo menos um tipo de equipamento antes de registrar contratos.");
+                return;
+            }
+
+            Console.Write("Informe a identificação/nome do cliente: ");
+            string cliente = Console.ReadLine() ?? string.Empty;
+            DateTime dtSaida = LerData("Informe a data de saída (dd/MM/aaaa): ");
+            DateTime dtRetorno = LerData("Informe a data de retorno (dd/MM/aaaa): ");
+
+            if (dtRetorno < dtSaida)
+            {
+                Console.WriteLine("Erro: A data de retorno não pode ser anterior à data de saída.");
+                return;
+            }
+
+            ContratoLocacao contrato = locadora.criarContrato(cliente, dtSaida, dtRetorno);
+
+            string continuar = "S";
+            while (continuar == "S" || continuar == "SIM")
+            {
+                Console.WriteLine("\nTipos de equipamentos disponíveis:");
+                foreach (TipoEquipamento t in locadora.TiposEquipamento)
+                {
+                    Console.WriteLine($"  {t}");
+                }
+
+                int idTipo = LerInteiro("Informe o ID do tipo de equipamento desejado: ");
+                TipoEquipamento tipo = locadora.pesquisarTipo(idTipo);
+                if (tipo == null)
+                {
+                    Console.WriteLine("Tipo não encontrado.");
+                }
+                else
+                {
+                    int qtd = LerInteiro($"Informe a quantidade de '{tipo.Descricao}': ");
+                    if (qtd > 0)
+                    {
+                        contrato.adicionarItemContrato(tipo, qtd);
+                        Console.WriteLine("Item adicionado ao contrato.");
+                    }
+                }
+
+                Console.Write("Deseja adicionar outro tipo de equipamento ao contrato? (S/N): ");
+                continuar = (Console.ReadLine() ?? "N").Trim().ToUpper();
+            }
+
+            Console.WriteLine($"\nContrato registrado com sucesso! {contrato}");
+        }
+
+        static void ConsultarContratosLocacao()
+        {
+            if (locadora.Contratos.Count == 0)
+            {
+                Console.WriteLine("Nenhum contrato de locação registrado no momento.");
+                return;
+            }
+
+            foreach (ContratoLocacao c in locadora.Contratos)
+            {
+                Console.WriteLine($"\n{c}");
+                Console.WriteLine("  Equipamentos solicitados no contrato:");
+                foreach (ItemContrato ic in c.ItensContratados)
+                {
+                    Console.WriteLine($"    * {ic}");
+                }
+            }
+        }
+
+        static void LiberarContratoLocacao()
+        {
+            int num = LerInteiro("Informe o número sequencial do Contrato de Locação a liberar: ");
+            locadora.liberarContrato(num, out string msg);
+            Console.WriteLine(msg);
+        }
+
+        static void ConsultarContratosLiberados()
+        {
+            int count = 0;
+            foreach (ContratoLocacao c in locadora.Contratos)
+            {
+                if (!c.Liberado) continue;
+                count++;
+                Console.WriteLine($"\n{c}");
+                Console.WriteLine("  Pilha de equipamentos físicos liberados (ordem de devolução / topo da pilha):");
+                foreach (Equipamento eq in c.ItensLiberadosPilha)
+                {
+                    TipoEquipamento t = locadora.pesquisarTipo(eq.IdTipo);
+                    string nomeTipo = t != null ? t.Descricao : "Tipo Desconhecido";
+                    Console.WriteLine($"    -> Patrimônio #{eq.IdPatrimonio} ({nomeTipo})");
+                }
+            }
+
+            if (count == 0)
+            {
+                Console.WriteLine("Nenhum contrato de locação se encontra liberado no momento.");
+            }
+        }
+
+        static void DevolverEquipamentosContrato()
+        {
+            int num = LerInteiro("Informe o número sequencial do Contrato de Locação liberado para devolução: ");
+            ContratoLocacao contrato = locadora.pesquisarContrato(num);
+
+            if (contrato == null)
+            {
+                Console.WriteLine("Contrato não encontrado.");
+                return;
+            }
+            if (!contrato.Liberado)
+            {
+                Console.WriteLine("Este contrato ainda não foi liberado, portanto não possui equipamentos para devolução.");
+                return;
+            }
+
+            Console.WriteLine($"\n--- Iniciando conferência e devolução (via Pilha) do Contrato #{contrato.NumeroSequencial} ---");
+            while (contrato.ItensLiberadosPilha.Count > 0)
+            {
+                // Desempilha na mesma sequência (LIFO) em que foram armazenados na pilha do contrato
+                Equipamento itemDevolvido = contrato.ItensLiberadosPilha.Pop();
+                TipoEquipamento tipo = locadora.pesquisarTipo(itemDevolvido.IdTipo);
+                string nomeTipo = tipo != null ? tipo.Descricao : $"Tipo #{itemDevolvido.IdTipo}";
+
+                Console.Write($"Conferindo Patrimônio #{itemDevolvido.IdPatrimonio} ({nomeTipo}) — Apresentou avaria? (S/N): ");
+                string resp = (Console.ReadLine() ?? "N").Trim().ToUpper();
+                itemDevolvido.Avariado = (resp == "S" || resp == "SIM");
+
+                // Coloca o equipamento em último na fila de disponibilidade do seu tipo (rotatividade equânime)
+                if (tipo != null)
+                {
+                    tipo.devolverItemAoEstoque(itemDevolvido);
+                }
+            }
+
+            decimal valorDevido = contrato.calcularValorTotal();
+            locadora.removerContratoConcluido(contrato);
+
+            Console.WriteLine("\n==========================================================================");
+            Console.WriteLine($"Devolução concluída para o Contrato #{contrato.NumeroSequencial} (Cliente: {contrato.Cliente}).");
+            Console.WriteLine($"Período: {contrato.DataSaida:dd/MM/yyyy} a {contrato.DataRetorno:dd/MM/yyyy} ({contrato.calcularDiasLocacao()} diária(s)).");
+            Console.WriteLine($"VALOR TOTAL DEVIDO REFERENTE À LOCAÇÃO: R$ {valorDevido:F2}");
+            Console.WriteLine("O contrato foi encerrado e removido dos controles ativos da empresa.");
+            Console.WriteLine("==========================================================================");
+        }
+    }
+}
