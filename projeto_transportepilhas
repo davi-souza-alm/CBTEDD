@@ -1,0 +1,738 @@
+using System;
+using System.Collections.Generic;
+
+namespace Projeto11_Transporte
+{
+    public class Veiculo
+    {
+        private int id;
+        private string placa;
+        private int lotacao;
+        private int passageirosTransportados;
+
+        public int Id
+        {
+            get { return id; }
+            set { id = value; }
+        }
+
+        public string Placa
+        {
+            get { return placa; }
+            set { placa = value; }
+        }
+
+        public int Lotacao
+        {
+            get { return lotacao; }
+            set { lotacao = value; }
+        }
+
+        public int PassageirosTransportados
+        {
+            get { return passageirosTransportados; }
+        }
+
+        public Veiculo()
+        {
+            this.id = 0;
+            this.placa = string.Empty;
+            this.lotacao = 0;
+            this.passageirosTransportados = 0;
+        }
+
+        public Veiculo(int id) : this()
+        {
+            this.id = id;
+        }
+
+        public Veiculo(int id, string placa, int lotacao) : this(id)
+        {
+            this.placa = placa;
+            this.lotacao = lotacao;
+        }
+
+        public void registrarViagem()
+        {
+            this.passageirosTransportados += this.lotacao;
+        }
+
+        public void limparOcorrencias()
+        {
+            this.passageirosTransportados = 0;
+        }
+
+        public override bool Equals(object obj)
+        {
+            if (obj is Veiculo outro)
+            {
+                return this.id == outro.id;
+            }
+            return false;
+        }
+
+        public override int GetHashCode()
+        {
+            return this.id.GetHashCode();
+        }
+
+        public override string ToString()
+        {
+            return $"Veículo #{id} | Placa: {placa} | Lotação: {lotacao} lugares | Transportados na jornada: {passageirosTransportados}";
+        }
+    }
+}
+
+
+namespace Projeto11_Transporte
+{
+    public class Garagem
+    {
+        private int id;
+        private string local;
+        private Stack<Veiculo> veiculos; // Estrutura de Pilha (estacionamento de ré com único acesso)
+
+        public int Id
+        {
+            get { return id; }
+            set { id = value; }
+        }
+
+        public string Local
+        {
+            get { return local; }
+            set { local = value; }
+        }
+
+        public Stack<Veiculo> Veiculos
+        {
+            get { return veiculos; }
+        }
+
+        public Garagem()
+        {
+            this.id = 0;
+            this.local = string.Empty;
+            this.veiculos = new Stack<Veiculo>();
+        }
+
+        public Garagem(int id) : this()
+        {
+            this.id = id;
+        }
+
+        public Garagem(int id, string local) : this(id)
+        {
+            this.local = local;
+        }
+
+        public void estacionar(Veiculo veiculo)
+        {
+            if (veiculo != null)
+            {
+                this.veiculos.Push(veiculo);
+            }
+        }
+
+        public Veiculo sair()
+        {
+            if (this.veiculos.Count == 0)
+            {
+                return null;
+            }
+            return this.veiculos.Pop();
+        }
+
+        public bool estaVazia()
+        {
+            return this.veiculos.Count == 0;
+        }
+
+        public int quantidadeVeiculos()
+        {
+            return this.veiculos.Count;
+        }
+
+        public int potencialTransporte()
+        {
+            int total = 0;
+            foreach (Veiculo v in this.veiculos)
+            {
+                total += v.Lotacao;
+            }
+            return total;
+        }
+
+        public void esvaziar()
+        {
+            this.veiculos.Clear();
+        }
+
+        public override bool Equals(object obj)
+        {
+            if (obj is Garagem outra)
+            {
+                return this.id == outra.id;
+            }
+            return false;
+        }
+
+        public override int GetHashCode()
+        {
+            return this.id.GetHashCode();
+        }
+
+        public override string ToString()
+        {
+            return $"Garagem [ID: {id} | Local: {local} | Veículos estacionados: {veiculos.Count} | Potencial: {potencialTransporte()} passageiros]";
+        }
+    }
+}
+
+
+namespace Projeto11_Transporte
+{
+    public class Viagem
+    {
+        private int id;
+        private Garagem origem;
+        private Garagem destino;
+        private Veiculo veiculo;
+        private int passageiros;
+        private DateTime dataHora;
+
+        public int Id
+        {
+            get { return id; }
+            set { id = value; }
+        }
+
+        public Garagem Origem
+        {
+            get { return origem; }
+            set { origem = value; }
+        }
+
+        public Garagem Destino
+        {
+            get { return destino; }
+            set { destino = value; }
+        }
+
+        public Veiculo Veiculo
+        {
+            get { return veiculo; }
+            set { veiculo = value; }
+        }
+
+        public int Passageiros
+        {
+            get { return passageiros; }
+            set { passageiros = value; }
+        }
+
+        public DateTime DataHora
+        {
+            get { return dataHora; }
+            set { dataHora = value; }
+        }
+
+        public Viagem(int id, Garagem origem, Garagem destino, Veiculo veiculo)
+        {
+            this.id = id;
+            this.origem = origem;
+            this.destino = destino;
+            this.veiculo = veiculo;
+            this.passageiros = veiculo != null ? veiculo.Lotacao : 0;
+            this.dataHora = DateTime.Now;
+        }
+
+        public override string ToString()
+        {
+            return $"Viagem #{id} [{dataHora:dd/MM/yyyy HH:mm:ss}] | {origem.Local} -> {destino.Local} | Veículo #{veiculo.Id} ({veiculo.Placa}) | Passageiros: {passageiros}";
+        }
+    }
+}
+
+
+namespace Projeto11_Transporte
+{
+    public class ControleFrota
+    {
+        private List<Veiculo> veiculos;
+        private List<Garagem> garagens;
+        private List<Viagem> viagens;
+        private bool jornadaAtiva;
+
+        public List<Veiculo> Veiculos { get { return veiculos; } }
+        public List<Garagem> Garagens { get { return garagens; } }
+        public List<Viagem> Viagens { get { return viagens; } }
+        public bool JornadaAtiva { get { return jornadaAtiva; } }
+
+        public ControleFrota(bool carregarFrotaInicial = true)
+        {
+            this.veiculos = new List<Veiculo>();
+            this.garagens = new List<Garagem>();
+            this.viagens = new List<Viagem>();
+            this.jornadaAtiva = false;
+
+            if (carregarFrotaInicial)
+            {
+                // Contexto: frota inicial de 8 vans (numeradas de 1 a 8) e rota Congonhas <-> Guarulhos
+                this.garagens.Add(new Garagem(1, "Congonhas"));
+                this.garagens.Add(new Garagem(2, "Guarulhos"));
+
+                for (int i = 1; i <= 8; i++)
+                {
+                    this.veiculos.Add(new Veiculo(i, $"VAN-000{i}", 15));
+                }
+            }
+        }
+
+        public Veiculo pesquisarVeiculo(int id)
+        {
+            int idx = this.veiculos.IndexOf(new Veiculo(id));
+            return idx >= 0 ? this.veiculos[idx] : null;
+        }
+
+        public Garagem pesquisarGaragem(int id)
+        {
+            int idx = this.garagens.IndexOf(new Garagem(id));
+            return idx >= 0 ? this.garagens[idx] : null;
+        }
+
+        public bool cadastrarVeiculo(Veiculo v, out string mensagem)
+        {
+            if (this.jornadaAtiva)
+            {
+                mensagem = "Operação negada: Cadastros de novos veículos só podem ser realizados com a jornada diária encerrada.";
+                return false;
+            }
+            if (v == null || this.veiculos.Contains(v))
+            {
+                mensagem = "Operação negada: Já existe um veículo cadastrado com este ID.";
+                return false;
+            }
+            if (v.Lotacao <= 0)
+            {
+                mensagem = "Operação negada: A lotação do veículo deve ser maior que zero.";
+                return false;
+            }
+
+            this.veiculos.Add(v);
+            mensagem = $"Veículo #{v.Id} ({v.Placa}) cadastrado com sucesso!";
+            return true;
+        }
+
+        public bool cadastrarGaragem(Garagem g, out string mensagem)
+        {
+            if (this.jornadaAtiva)
+            {
+                mensagem = "Operação negada: Cadastros de novas garagens só podem ser realizados com a jornada diária encerrada.";
+                return false;
+            }
+            if (g == null || this.garagens.Contains(g))
+            {
+                mensagem = "Operação negada: Já existe uma garagem cadastrada com este ID.";
+                return false;
+            }
+
+            this.garagens.Add(g);
+            mensagem = $"Garagem #{g.Id} ({g.Local}) cadastrada com sucesso!";
+            return true;
+        }
+
+        // Todo início de jornada diária, os veículos são alternadamente distribuídos entre os destinos (garagens).
+        public bool iniciarJornada(out string mensagem)
+        {
+            if (this.jornadaAtiva)
+            {
+                mensagem = "A jornada diária já está iniciada.";
+                return false;
+            }
+            if (this.garagens.Count < 2)
+            {
+                mensagem = "É necessário ter pelo menos 2 garagens cadastradas para iniciar a jornada.";
+                return false;
+            }
+            if (this.veiculos.Count == 0)
+            {
+                mensagem = "É necessário ter pelo menos 1 veículo cadastrado para iniciar a jornada.";
+                return false;
+            }
+
+            foreach (Garagem g in this.garagens)
+            {
+                g.esvaziar();
+            }
+
+            for (int i = 0; i < this.veiculos.Count; i++)
+            {
+                Garagem destinoDistribuicao = this.garagens[i % this.garagens.Count];
+                destinoDistribuicao.estacionar(this.veiculos[i]);
+            }
+
+            this.jornadaAtiva = true;
+            mensagem = "Jornada diária iniciada! Os veículos foram distribuídos alternadamente entre as garagens.";
+            return true;
+        }
+
+        // O encerramento da jornada consiste na geração de uma lista informando, veículo a veículo,
+        // a quantidade de passageiros transportados, com a "limpeza" das ocorrências das viagens anteriores.
+        public List<string> encerrarJornada(out bool sucesso, out string mensagem)
+        {
+            List<string> relatorio = new List<string>();
+            if (!this.jornadaAtiva)
+            {
+                sucesso = false;
+                mensagem = "A jornada diária já se encontra encerrada.";
+                return relatorio;
+            }
+
+            foreach (Veiculo v in this.veiculos)
+            {
+                relatorio.Add($"Veículo #{v.Id} (Placa: {v.Placa} | Lotação: {v.Lotacao}) -> Total de passageiros transportados: {v.PassageirosTransportados}");
+                v.limparOcorrencias();
+            }
+
+            foreach (Garagem g in this.garagens)
+            {
+                g.esvaziar();
+            }
+
+            this.viagens.Clear();
+            this.jornadaAtiva = false;
+            sucesso = true;
+            mensagem = "Jornada diária encerrada e ocorrências de viagens anteriores limpas com sucesso!";
+            return relatorio;
+        }
+
+        public bool liberarViagem(int idOrigem, int idDestino, out string mensagem)
+        {
+            if (!this.jornadaAtiva)
+            {
+                mensagem = "Operação negada: Uma viagem só pode ser liberada quando a jornada diária foi iniciada.";
+                return false;
+            }
+            if (idOrigem == idDestino)
+            {
+                mensagem = "Operação negada: A garagem de origem e a de destino devem ser diferentes.";
+                return false;
+            }
+
+            Garagem origem = pesquisarGaragem(idOrigem);
+            Garagem destino = pesquisarGaragem(idDestino);
+
+            if (origem == null || destino == null)
+            {
+                mensagem = "Operação negada: Garagem de origem ou de destino não encontrada.";
+                return false;
+            }
+
+            if (origem.estaVazia())
+            {
+                mensagem = $"Estacionamento de '{origem.Local}' está vazio! Uma nova viagem só pode ser iniciada desta origem quando um veículo retornar à garagem.";
+                return false;
+            }
+
+            Veiculo veiculoSaida = origem.sair();
+            veiculoSaida.registrarViagem();
+            destino.estacionar(veiculoSaida);
+
+            Viagem novaViagem = new Viagem(this.viagens.Count + 1, origem, destino, veiculoSaida);
+            this.viagens.Add(novaViagem);
+
+            mensagem = $"Viagem liberada com sucesso! {novaViagem}";
+            return true;
+        }
+
+        public List<Viagem> filtrarViagens(int idOrigem, int idDestino)
+        {
+            List<Viagem> filtradas = new List<Viagem>();
+            foreach (Viagem v in this.viagens)
+            {
+                if (v.Origem.Id == idOrigem && v.Destino.Id == idDestino)
+                {
+                    filtradas.Add(v);
+                }
+            }
+            return filtradas;
+        }
+
+        public int totalPassageirosTrecho(int idOrigem, int idDestino)
+        {
+            int total = 0;
+            foreach (Viagem v in filtrarViagens(idOrigem, idDestino))
+            {
+                total += v.Passageiros;
+            }
+            return total;
+        }
+    }
+}
+
+
+namespace Projeto11_Transporte
+{
+    class Program
+    {
+        static ControleFrota frota = new ControleFrota(carregarFrotaInicial: true);
+
+        static void Main(string[] args)
+        {
+            Console.WriteLine("Frota inicial carregada: 8 vans (1 a 8) e 2 garagens (1 - Congonhas, 2 - Guarulhos).");
+
+            int opcao = -1;
+            do
+            {
+                Console.WriteLine("\n==========================================================================");
+                Console.WriteLine("                         11 — PROJETO TRANSPORTE                          ");
+                Console.WriteLine($"                   [Status da Jornada: {(frota.JornadaAtiva ? "INICIADA" : "ENCERRADA")}]");
+                Console.WriteLine("==========================================================================");
+                Console.WriteLine("0. Finalizar");
+                Console.WriteLine("1. Cadastrar veículo");
+                Console.WriteLine("2. Cadastrar garagem");
+                Console.WriteLine("3. Iniciar jornada");
+                Console.WriteLine("4. Encerrar jornada");
+                Console.WriteLine("5. Liberar viagem de uma determinada origem para um determinado destino");
+                Console.WriteLine("6. Listar veículos em determinada garagem (quantidade e potencial)");
+                Console.WriteLine("7. Informar quantidade de viagens efetuadas (origem -> destino)");
+                Console.WriteLine("8. Listar viagens efetuadas (origem -> destino)");
+                Console.WriteLine("9. Informar quantidade de passageiros transportados (origem -> destino)");
+                Console.WriteLine("--------------------------------------------------------------------------");
+                Console.Write("Escolha uma opção: ");
+
+                if (!int.TryParse(Console.ReadLine(), out opcao))
+                {
+                    Console.WriteLine("Opção inválida! Digite um número de 0 a 9.");
+                    opcao = -1;
+                    continue;
+                }
+
+                Console.WriteLine();
+                switch (opcao)
+                {
+                    case 0:
+                        Console.WriteLine("Finalizando o sistema de controle de transporte...");
+                        break;
+                    case 1:
+                        CadastrarVeiculo();
+                        break;
+                    case 2:
+                        CadastrarGaragem();
+                        break;
+                    case 3:
+                        IniciarJornada();
+                        break;
+                    case 4:
+                        EncerrarJornada();
+                        break;
+                    case 5:
+                        LiberarViagem();
+                        break;
+                    case 6:
+                        ListarVeiculosGaragem();
+                        break;
+                    case 7:
+                        InformarQuantidadeViagens();
+                        break;
+                    case 8:
+                        ListarViagensEfetuadas();
+                        break;
+                    case 9:
+                        InformarPassageirosTransportados();
+                        break;
+                    default:
+                        Console.WriteLine("Opção inválida! Escolha entre 0 e 9.");
+                        break;
+                }
+            } while (opcao != 0);
+        }
+
+        static int LerInteiro(string mensagem)
+        {
+            while (true)
+            {
+                Console.Write(mensagem);
+                if (int.TryParse(Console.ReadLine(), out int valor))
+                {
+                    return valor;
+                }
+                Console.WriteLine("Valor inválido. Digite um número inteiro.");
+            }
+        }
+
+        static void ExibirGaragensDisponiveis()
+        {
+            Console.WriteLine("Garagens cadastradas:");
+            foreach (Garagem g in frota.Garagens)
+            {
+                Console.WriteLine($"  [{g.Id}] {g.Local} (Veículos na pilha: {g.quantidadeVeiculos()})");
+            }
+        }
+
+        static void CadastrarVeiculo()
+        {
+            if (frota.JornadaAtiva)
+            {
+                Console.WriteLine("Operação negada: Cadastros de novos veículos só podem ser realizados com a jornada diária encerrada.");
+                return;
+            }
+
+            int id = LerInteiro("Informe o ID (número) do veículo: ");
+            Console.Write("Informe a placa do veículo: ");
+            string placa = Console.ReadLine() ?? string.Empty;
+            int lotacao = LerInteiro("Informe a lotação (capacidade de passageiros): ");
+
+            frota.cadastrarVeiculo(new Veiculo(id, placa, lotacao), out string msg);
+            Console.WriteLine(msg);
+        }
+
+        static void CadastrarGaragem()
+        {
+            if (frota.JornadaAtiva)
+            {
+                Console.WriteLine("Operação negada: Cadastros de novas garagens só podem ser realizados com a jornada diária encerrada.");
+                return;
+            }
+
+            int id = LerInteiro("Informe o ID da garagem: ");
+            Console.Write("Informe o nome/local da garagem (ex: Viracopos): ");
+            string local = Console.ReadLine() ?? string.Empty;
+
+            frota.cadastrarGaragem(new Garagem(id, local), out string msg);
+            Console.WriteLine(msg);
+        }
+
+        static void IniciarJornada()
+        {
+            frota.iniciarJornada(out string msg);
+            Console.WriteLine(msg);
+        }
+
+        static void EncerrarJornada()
+        {
+            List<string> relatorio = frota.encerrarJornada(out bool sucesso, out string msg);
+            if (!sucesso)
+            {
+                Console.WriteLine(msg);
+                return;
+            }
+
+            Console.WriteLine("--- RELATÓRIO DE ENCERRAMENTO DE JORNADA DIÁRIA ---");
+            foreach (string linha in relatorio)
+            {
+                Console.WriteLine("  " + linha);
+            }
+            Console.WriteLine("---------------------------------------------------");
+            Console.WriteLine(msg);
+        }
+
+        static void LiberarViagem()
+        {
+            ExibirGaragensDisponiveis();
+            int idOrigem = LerInteiro("Informe o ID da garagem de ORIGEM: ");
+            int idDestino = LerInteiro("Informe o ID da garagem de DESTINO: ");
+
+            frota.liberarViagem(idOrigem, idDestino, out string msg);
+            Console.WriteLine(msg);
+        }
+
+        static void ListarVeiculosGaragem()
+        {
+            ExibirGaragensDisponiveis();
+            int idGaragem = LerInteiro("Informe o ID da garagem: ");
+            Garagem g = frota.pesquisarGaragem(idGaragem);
+
+            if (g == null)
+            {
+                Console.WriteLine("Garagem não encontrada.");
+                return;
+            }
+
+            Console.WriteLine($"\n--- Garagem: {g.Local} (ID {g.Id}) ---");
+            Console.WriteLine($"Quantidade de veículos estacionados: {g.quantidadeVeiculos()}");
+            Console.WriteLine($"Potencial total de transporte: {g.potencialTransporte()} passageiros");
+
+            if (g.estaVazia())
+            {
+                Console.WriteLine("Nenhum veículo estacionado no momento.");
+            }
+            else
+            {
+                Console.WriteLine("Veículos na pilha (do próximo a sair [topo] para o fundo):");
+                int pos = 1;
+                foreach (Veiculo v in g.Veiculos)
+                {
+                    Console.WriteLine($"  {pos}º na saída -> {v}");
+                    pos++;
+                }
+            }
+        }
+
+        static void InformarQuantidadeViagens()
+        {
+            ExibirGaragensDisponiveis();
+            int idOrigem = LerInteiro("Informe o ID da garagem de ORIGEM: ");
+            int idDestino = LerInteiro("Informe o ID da garagem de DESTINO: ");
+
+            Garagem origem = frota.pesquisarGaragem(idOrigem);
+            Garagem destino = frota.pesquisarGaragem(idDestino);
+            if (origem == null || destino == null)
+            {
+                Console.WriteLine("Garagem de origem ou destino não encontrada.");
+                return;
+            }
+
+            List<Viagem> lista = frota.filtrarViagens(idOrigem, idDestino);
+            Console.WriteLine($"Quantidade de viagens efetuadas de '{origem.Local}' para '{destino.Local}': {lista.Count}");
+        }
+
+        static void ListarViagensEfetuadas()
+        {
+            ExibirGaragensDisponiveis();
+            int idOrigem = LerInteiro("Informe o ID da garagem de ORIGEM: ");
+            int idDestino = LerInteiro("Informe o ID da garagem de DESTINO: ");
+
+            Garagem origem = frota.pesquisarGaragem(idOrigem);
+            Garagem destino = frota.pesquisarGaragem(idDestino);
+            if (origem == null || destino == null)
+            {
+                Console.WriteLine("Garagem de origem ou destino não encontrada.");
+                return;
+            }
+
+            List<Viagem> lista = frota.filtrarViagens(idOrigem, idDestino);
+            Console.WriteLine($"\n--- Viagens de '{origem.Local}' para '{destino.Local}' ---");
+            if (lista.Count == 0)
+            {
+                Console.WriteLine("Nenhuma viagem efetuada neste trecho durante a jornada atual.");
+            }
+            else
+            {
+                foreach (Viagem v in lista)
+                {
+                    Console.WriteLine("  " + v.ToString());
+                }
+            }
+        }
+
+        static void InformarPassageirosTransportados()
+        {
+            ExibirGaragensDisponiveis();
+            int idOrigem = LerInteiro("Informe o ID da garagem de ORIGEM: ");
+            int idDestino = LerInteiro("Informe o ID da garagem de DESTINO: ");
+
+            Garagem origem = frota.pesquisarGaragem(idOrigem);
+            Garagem destino = frota.pesquisarGaragem(idDestino);
+            if (origem == null || destino == null)
+            {
+                Console.WriteLine("Garagem de origem ou destino não encontrada.");
+                return;
+            }
+
+            int total = frota.totalPassageirosTrecho(idOrigem, idDestino);
+            Console.WriteLine($"Quantidade total de passageiros transportados de '{origem.Local}' para '{destino.Local}': {total}");
+        }
+    }
+}
